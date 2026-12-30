@@ -1,7 +1,7 @@
 # パラメータ管理 (ParameterManager)
 
 ## 決定事項
-2026年度の責務分担を引き継ぐ。通信側は変更要求を受け付け、キュー経由でParameterTaskへ渡す。ParameterManagerが検証・更新し、共有パラメータを各タスクが参照する。RAM反映とStorageTaskによるNVS保存は分離する。
+2026年度の責務分担を引き継ぐ。通信側は変更要求を受け付け、ParameterManagerが検証・更新し、共有パラメータを各タスクが参照する。2027年度では専用ParameterTaskを設けず、CommunicationTaskがParameterManagerを呼び出す方向とする。RAM反映とStorageTaskによるNVS保存は分離する。
 ParameterManagerは通信層に閉じない機体全体の独立機能とする。
 専用のパラメータ定義ファイルを正本とし、型付きの構造体等を生成して parameters.pGain のように参照できる方向とする。内部ではfloat、整数、bool等を適切に使用し、通信との変換を共通化する。
 
@@ -13,3 +13,10 @@ ParameterManagerは通信層に閉じない機体全体の独立機能とする�
 - MAVLinkパラメータプロトコルの具体的な採用範囲。
 
 2026年度参考: src/parameters/ParameterManager.cpp、ParameterTask.cpp。49項目の定義表と読み書きswitchを手動管理し、通信型はREAL32だった。
+
+## 2026年度Serverを参照した2027年度の運用方針（2026-12-30）
+- 参照実装: https://github.com/shunsei-t/hikorobo2026_control_server 。`param_store.py` は `name,value` のCSVをサーバー側に保存し、`api.py` は保存済みCSVを `PARAM_SET` で機体へ書き戻す。機体NVS保存は `/api/storage` の別操作。全パラメータ取得は `PARAM_REQUEST_LIST` / `PARAM_VALUE` を使用。
+- **決定**: パラメータ未設定・NVSスキーマ不一致でも、生成済みの初期値で起動し飛行を許可する。多くの値は飛行中リアルタイムで調整する運用。これはパラメータ復旧だけを理由に飛行を一律禁止しないという意味で、SBUSやセンサー等の独立した飛行安全条件は維持する。
+- **方針**: 調整値の長期保管はPC側Server、機体RAMは現在値、機体NVSは電源断後の単独起動用。RAM反映とNVS保存は別操作。2027年度も一括保存を基本案とし、ファームウェア変更時の自動マイグレーションは必須としない。
+- **実装留意**: NVSの保存データをスキーマ/サイズ等で検証し、不一致・破損時は初期値へフォールバックする。診断状態やServerへの通知方法は未決定。初期値自体は飛行可能な安全な設定とする。
+- **未決定**: CSV互換継続か新形式か、2027年度Serverの更新範囲、型付きパラメータの通信表現、PARAM_SETの反映確認・欠落検出・再送、複数項目の同時反映、飛行中の値変更制限、実際のNVSバージョン形式。
