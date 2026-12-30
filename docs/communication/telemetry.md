@@ -12,3 +12,59 @@ State定義と通信定義の責務を分け、通信定義で送信項目、型
 - 個別送信と一括送信の併用。個別取得時刻は維持する。
 - 基準時刻と差分による時刻圧縮は候補。まず正確な時刻を優先し、実測後に最適化する。
 - 具体的なメッセージ割当、周期、基底クラスの共通処理範囲は未確定。
+
+## 送信スケジューリング (TransmissionScheduler)
+
+### 決定事項（2026-12-30）
+- 受信はパケット到着イベントで処理し、送信はEncoderごとの独立周期で生成する。MicoVIOの更新とは同期させない。80 Hz（12.5 ms）は周期設定の基準候補。
+- 各Encoderの送信周波数と有効FIFO長をParameterManagerで管理する。0 Hzで生成を停止する。
+- ACK、パラメータ応答、時刻同期応答は高優先度FIFO、TelemetryはEncoder別の低優先度FIFOに格納する。
+- 送信可能になるたび高優先度FIFOを先に確認する。空の場合のみTelemetryの非空FIFOをラウンドロビンで選択し、1件送信する。空のFIFOは飛ばし、次回は前回選択位置の次から巡回する。
+- 送信中のパケットは中断しない。下位層への過剰な先行投入を避ける。
+- Telemetryは解析・ロギングを主目的とし、一時的な混雑ではFIFOに蓄積する。満杯時は最古の1件を破棄して新規データを格納する。
+- 最大容量はEncoderごとに10件と仮決めする。有効長はパラメータで変更する。静的確保し、縮小時は古いデータから破棄する方針。
+- CommunicationMonitorはEncoderごとの満杯による破棄回数とTransport送信失敗回数を累積カウントする。起動時に初期化し、PCからのクリア要求は設けない。
+- CommunicationStateは練習中に周期送信する。PC側で累積値の差分を監視し、送信周期を手動調整する。機体側で自動変更しない。監視の送信周波数は未決定。
+
+### 構造図
+
+```mermaid
+flowchart TD
+    P[ParameterHandler] --> H[高優先度 FIFO]
+    R[RequestHandler / ACK] --> H
+    M[時刻同期応答] --> H
+    subgraph T[Telemetry: Encoderごとの独立周期]
+        V[VehicleStateEncoder] --> VQ[Vehicle FIFO]
+        S[SensorStateEncoder] --> SQ[Sensor FIFO]
+        C[ControlStateEncoder] --> CQ[Control FIFO]
+        O[その他の Encoder] --> OQ[個別 FIFO]
+    end
+    VQ --> RR[Round Robin]
+    SQ --> RR
+    CQ --> RR
+    OQ --> RR
+    H --> TS[TransmissionScheduler]
+    RR --> TS
+    TS --> MP[MavlinkProtocol / Transport]
+    TS -. 満杯・送信失敗 .-> CM[CommunicationMonitor]
+    CM --> CS[CommunicationStateEncoder]
+    CS --> CSQ[監視用 FIFO]
+    CSQ --> RR
+```
+
+### 送信順序
+
+```mermaid
+flowchart TD
+    A[送信可能イベント] --> B{高優先度 FIFO にデータあり?}
+    B -->|はい| C[高優先度 FIFO の先頭を選択]
+    B -->|いいえ| D{非空の Telemetry FIFO あり?}
+    D -->|はい| E[ラウンドロビンで次の FIFO から1件選択]
+    D -->|いいえ| F[イベント待機]
+    C --> G[1件送信]
+    E --> G
+    G --> A
+```
+
+### 実装時に確認する事項
+高優先度FIFOの容量・満杯時の処理、Transportごとの送信可能判定と失敗通知、監視周期、実測帯域とメモリ使用量は未確定。UDPのローカル送信成功はPCへの到達保証ではない。MAVLinkの送信シーケンスは実際の送信順と整合させる。
