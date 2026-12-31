@@ -46,3 +46,37 @@ flowchart TD
 - TaskMetricsとして整合した統計を公開し、TaskMetricsEncoderと既存TransmissionSchedulerを利用して練習・デバッグ時に低頻度で送信する。制御処理に通信待ちを持ち込まない。
 - 本機能は性能評価・デバッグ用とし、安全状態の判定や独立の監視タスクにはしない。監視負荷自体も実機評価する。
 - 統計の保持・初期化方法、MAVLink定義、計測窓・送信周期、stack high water markの取得頻度、周期超過の厳密な判定方法は未決定。
+
+## タスク共通基底クラス (TaskBase)
+
+### 決定事項
+- 抽象基底クラスTaskBaseを設け、RTOSタスク生成、名称・優先度・スタックサイズの設定、実行入口、TaskMonitorなどの共通処理を集約する。
+- PeriodicTaskは周期実行、EventDrivenTaskはイベント待機と受信後の処理を共通化し、TaskBaseを継承する。
+- ControlTaskはPeriodicTask、SensorTaskとStorageTaskはEventDrivenTask、CommunicationTaskは複合的な起動条件を管理するためTaskBaseから直接継承する。SbusTaskは初期のポーリング案ではPeriodicTask、イベント方式採用時は見直す。
+- 計測開始・終了処理は可能な範囲で基底クラスに集約し、イベント待機や周期待機を実処理時間に混ぜない。
+- タスクインスタンスの寿命と起動前初期化はAppが管理する。仮想関数の呼出し時期、イベント待機API、起動失敗処理、TaskConfigの詳細は未決定。
+
+```mermaid
+classDiagram
+    class TaskBase {
+        <<abstract>>
+        +start()
+        #run()
+    }
+    class PeriodicTask {
+        <<abstract>>
+        #update()
+    }
+    class EventDrivenTask {
+        <<abstract>>
+        #waitEvent()
+        #handleEvent()
+    }
+    TaskBase <|-- PeriodicTask
+    TaskBase <|-- EventDrivenTask
+    PeriodicTask <|-- ControlTask
+    PeriodicTask <|-- SbusTask
+    EventDrivenTask <|-- SensorTask
+    EventDrivenTask <|-- StorageTask
+    TaskBase <|-- CommunicationTask
+```
