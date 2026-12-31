@@ -20,3 +20,27 @@
 6. 投下機構の制御
 
 安全状態の遷移・条件、および各モードでのセンサー有効性の要件は制御設計と実機確認に合わせて明文化する。
+
+## 階層型制御 (Hierarchical / Cascade Control)
+
+### 決定事項
+- ミッション管理、誘導（Guidance）、外側制御（Outer Loop）、内側姿勢制御（Inner Loop）、アクチュエータ管理に責務を分離する。
+- SemiAutoはRC入力による目標生成、Autoは機体内の経路・ミッションによる目標生成を担う。外側制御、姿勢制御、出力管理は可能な範囲で共用する。
+- Manualは正規化操舵指令を生成し、外側・内側フィードバック制御を経由せずActuatorManagerへ渡す。モード・安全状態による出力管理は共通とする。
+- 車両状態はVehicleStateを入力とする。各軸の具体的な出力・制御器の接続、どの軸にカスケードを適用するか、各周期は後続設計と実機評価で決める。
+
+```mermaid
+flowchart TD
+ RC[RC入力] --> M[ManualController]
+ RC --> S[SemiAutoController]
+ P[Mission / Path] --> A[AutoController]
+ S --> G[Guidance / 目標状態]
+ A --> G
+ G --> O[Outer Loop / 位置・速度等]
+ O --> I[Inner Loop / 姿勢]
+ V[VehicleState] --> O
+ V --> I
+ M --> AM[ActuatorManager]
+ I --> AM
+ AM --> PWM[ESC / Servo]
+```
