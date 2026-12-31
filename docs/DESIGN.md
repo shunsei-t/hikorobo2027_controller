@@ -15,6 +15,7 @@
 - [時刻・通信品質 (TimeSynchronizer / CommunicationMonitor)](communication/time-and-quality.md)
 - [実機評価計画 (Hardware Validation)](validation/README.md)
 - [システム起動・RTOSタスク設計 (System Initialization / Task Scheduling)](system/README.md)
+- [飛行制御システム (Flight Control System)](control/README.md)
 
 ## 今後の検討
 制御タスク、センサー処理、経路追従、アクチュエータ処理、通信管理、地上局ブリッジ、無線法令適合性。詳細クラス構造は未確定。
