@@ -15,7 +15,7 @@ Stateはデータ構造とし、共有機構StateBuffer<T>とは分離する。�
 ## 提案・未決定
 - C++の固定長struct、Stateごとのhpp、States.hppによる集約。
 - ロック待ちの上限、競合時の処理、将来的な別実装への切り替え条件。
-- MicoVIO主体のためSensorStateとVehicleStateの重複範囲は要検討。座標変換・補正後の制御用状態をVehicleStateとする案。
+- SensorStateとVehicleStateの具体的なメンバー・変換内容は実機仕様と制御設計に応じて決める。責務分離は後述。
 - PID積分値等のControllerInternalStateは制御器内部に保持し、必要に応じControlStateへ反映する案。第七の共通Stateとはしない案。
 - 各Stateの具体的なメンバー、単位、座標系、時刻の型は未確定。
 
@@ -30,7 +30,7 @@ Stateはデータ構造とし、共有機構StateBuffer<T>とは分離する。�
 | State | 更新主体 | 主な参照先 |
 |---|---|---|
 | RcState | SbusTask | ControlTask, CommunicationTask |
-| SensorState | SensorTask | ControlTask, CommunicationTask |
+| SensorState | SensorTask | VehicleStateEstimator（SensorTask内部）, CommunicationTask |
 | VehicleState | SensorTask | ControlTask, CommunicationTask |
 | ControlState | ControlTask | CommunicationTask |
 | FlightState | ControlTask | CommunicationTask |
@@ -116,3 +116,26 @@ CommunicationStateは通信機能の別途管理対象とし、CommunicationTask
 - 各Stateに対するWriterの配布先は起動側で1タスクに限定する。インターフェース分離だけではWriter参照の複数配布は自動的に禁止されない。
 
 未決定: 抽象基底クラス（virtual interface）か非仮想の型付きビューか、タスク別参照の集約・生成手順等の具体的な実装。
+
+## センサー状態と機体状態の分離 (SensorState / VehicleStateEstimator)
+
+### 決定事項
+- SensorStateはセンサー由来の計測値・推定値・品質・有効性を保持する。MicoVIO以外のセンサー追加にも対応できる拡張境界として維持する。
+- VehicleStateは機体制御に用いる共通の運動状態とその有効性を保持する。センサー固有の通信形式・データ構造に依存しない。
+- SensorTask内にVehicleStateEstimatorを設け、センサー由来のSensorStateから制御用VehicleStateを生成する。初期実装は必要な座標・単位変換や補正を中心とし、高度な状態推定・フィルタリング・センサーフュージョンは必要時に検討する。
+- ControlTaskはセンサー情報についてVehicleStateを参照し、SensorStateやMicoVioDriverに直接依存しない。制御上必要な品質・有効性・距離等はセンサー非依存の意味を持つ情報としてVehicleStateに反映する。RcState、Parameters等の他の必要な入力は引き続き利用する。
+- CommunicationTaskは解析用途で必要に応じて両Stateを参照できる。
+
+```mermaid
+flowchart LR
+  subgraph ST[SensorTask]
+    D[MicoVioDriver] --> S[SensorState]
+    S --> E[VehicleStateEstimator]
+    E --> V[VehicleState]
+  end
+  S --> T[CommunicationTask]
+  V --> T
+  V --> C[ControlTask]
+```
+
+MicoVIOのUARTで取得できる項目、座標系、補正方法、VehicleStateに必要な具体的な状態量は未決定。
