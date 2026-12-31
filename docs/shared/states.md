@@ -96,3 +96,12 @@ CommunicationStateは通信機能の別途管理対象とし、CommunicationTask
 - 各StateのHeaderおよび個別の計測時刻・有効性を維持し、利用側は鮮度や必要な時刻整合性を確認する。
 - 同一計測に由来する物理量は可能な範囲で元の計測時刻・計測識別情報を共有する。StateHeaderのsequenceはStateごとの独立更新番号であり、異なるStateのsequenceの一致を前提にしない。
 - 非同期スナップショットはState内部の整合性を保証するが、全Stateを横断した原子的な整合性は保証しない。実機評価で必要になった場合は同期・補間を検討する。
+
+## StateBufferのインスタンス管理 (SharedStates / Dependency Injection)
+
+### 決定事項
+- SharedStates構造体に6種類のStateBuffer<T>を集約する（vehicle, sensor, rc, control, actuator, flight）。
+- main/setup側でSharedStatesを1インスタンス生成・静的寿命で管理し、各タスクの生成時に参照で注入する（Dependency Injection）。ParameterManagerも同様に必要なタスクへ参照渡しする。
+- SingletonのgetInstance()等によるグローバルアクセスは採用しない。単一インスタンスの運用とSingletonパターンを区別する。
+- RTOSタスク起動前に共有オブジェクトと同期機構を初期化し、タスクの稼働中は参照先の寿命を保証する。
+- SWMRの書き込み制限をコンパイル時に保証するか、設計上の規則で管理するかは未決定。
