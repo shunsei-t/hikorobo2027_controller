@@ -99,3 +99,11 @@ classDiagram
 - State取得時刻・更新番号を活用し、同一計測値を再参照した場合と新規計測を区別できるようにする。
 - PID等の各制御器がどの時間差分を用いるかは後続の制御設計で決める。初回実行、無効なdt、極端な遅延、締切超過後の周期復帰方法も未決定。
 - FreeRTOS Tickの分解能と実際の周期精度は実機評価する。
+
+## ハードウェア抽象化 (Device Driver / HAL)
+
+### 決定事項
+- Application層、Device Driver層、HAL相当のプラットフォームAPIを分離する。Applicationは接続機器固有の処理をDriverに委譲する。
+- SbusReceiver、MicoVioDriver、PwmDriver、LedDriver等を設計し、Arduino Core / ESP-IDFのUART・PWM・GPIO等のAPIを基本的に直接利用する。既存の抽象化を一律に再ラップする独自HALは作らない。
+- SystemClock等、型・意味・依存性を統一する明確な目的のある共通機能は維持する。
+- 基本設計方針の確定後、採用バージョンのArduino Core・ESP-IDFの公式資料と実装を調査する。ESP32-C5での対応状況、内部バッファ・コピー・イベント・割り込み・ロック・タイマー・PWMリソース、不要な抽象化やポーリングの有無を確認し、効率的な実装に見直す。プラットフォーム依存の詳細はこの段階で詰め、実機計測で検証する。
