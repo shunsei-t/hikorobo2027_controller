@@ -36,3 +36,13 @@ flowchart TD
 ```
 
 2026年参考: https://github.com/shunsei-t/hikorobo2026_controller/tree/main/src
+
+## タスク性能監視 (TaskMonitor)
+
+### 決定事項
+- TaskMonitorを独立したRTOSタスクとせず、各タスクが所有する軽量な計測機能とする。SystemClockを用いて処理開始・終了、起動間隔等を計測する。
+- 監視項目候補: 実行間隔 period_us、処理に要した経過時間 execution_us、最大経過時間 max_execution_us、周期・締切超過回数 deadline_miss_count、スタック残量の最小観測値 stack_high_watermark。
+- 周期タスクの締切超過とイベント駆動タスクの待機時間を区別する。execution_usは割り込み・プリエンプション・ブロック時間を含み得る経過時間であり、専有CPU時間とは区別する。
+- TaskMetricsとして整合した統計を公開し、TaskMetricsEncoderと既存TransmissionSchedulerを利用して練習・デバッグ時に低頻度で送信する。制御処理に通信待ちを持ち込まない。
+- 本機能は性能評価・デバッグ用とし、安全状態の判定や独立の監視タスクにはしない。監視負荷自体も実機評価する。
+- 統計の保持・初期化方法、MAVLink定義、計測窓・送信周期、stack high water markの取得頻度、周期超過の厳密な判定方法は未決定。
