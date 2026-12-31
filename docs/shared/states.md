@@ -64,7 +64,7 @@ CommunicationStateは通信機能の別途管理対象とし、CommunicationTask
 - State全体の更新時刻とは別に、独立に取得・更新される物理量の取得時刻と有効性を各State内で管理する。同時取得した成分は時刻を共有できる。
 - StateHeaderの更新とデータ本体の公開は整合した一回のpublishとして扱う。
 
-取得時刻が得られない場合の扱い、個別データの鮮度判定は未決定。
+取得時刻が得られない場合の扱い、用途別の鮮度許容値は未決定。
 
 ## Header自動管理・共通時刻源 (SystemClock)
 
@@ -76,3 +76,14 @@ CommunicationStateは通信機能の別途管理対象とし、CommunicationTask
 - SystemClockはプラットフォーム依存の時刻取得APIを局所化し、単位・型の統一を目的とする。採用するESP32-C5対応PlatformIO環境でビルド・動作を確認する。
 
 参照: https://docs.espressif.com/projects/esp-idf/en/stable/esp32c5/api-reference/system/esp_timer.html
+
+## 計測値の有効性・鮮度 (TimedValue / Data Freshness)
+
+### 決定事項
+- 個別に取得時刻・有効性を持つデータは共通テンプレート構造体TimedValue<T>を用いる。全変数への一律適用は不要。同時取得したXYZ成分等は1組として扱う。
+- メンバー: value (T)、timestamp_us (uint64_t)、valid (bool)。
+- timestamp_usは保持する値に対応した機体内取得時刻であり、StateHeaderの公開時刻とは区別する。センサー固有時刻を機体時刻に対応付けられない場合の受信時刻利用等は実機仕様に合わせて決める。
+- validはデータの取得元が判断した有効性を示す。起動直後はfalse。VIOロスト等、無効が確認された際はfalseとし、最終有効値を保持する場合はその取得時刻も維持する。通信途絶等で更新されない場合は鮮度も確認する。
+- 有効性と鮮度を区別し、利用側はSystemClockと取得時刻の差を用途別の許容時間と比較する。未取得・無効・時刻不整合のデータは有効な新規計測として扱わない。
+- TimedValue自身は固定タイムアウト値を持たない。更新元が有効性を管理し、利用側が使用可否と鮮度を判定する。TelemetryEncoderは必要な値・時刻・有効性を抽出する。
+- MicoVIOのUARTメッセージ仕様・有効性の詳細・鮮度許容時間は実機確認後に決める。値が数値上変化しないことだけでロストを判断しない。
