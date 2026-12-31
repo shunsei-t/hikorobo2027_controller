@@ -46,4 +46,22 @@ CommunicationStateは通信機能の別途管理対象とし、CommunicationTask
 - 共通インターフェースと同期方式を分離し、実機で競合・コピー時間・制御周期への影響を測定した結果に応じて別実装を検討する。
 - Telemetryの送信待ち履歴はStateBufferではなくTransmissionSchedulerのEncoder別FIFOで保持する。これはEncoderが取得・生成したデータの履歴であり、元Stateのすべての更新を記録する保証ではない。
 
-未決定: 初回publish前の扱い、タイムスタンプ・更新番号、鮮度判定、Mutex待ち上限、State間整合性。
+未決定: 初回publish前の具体的なAPI動作、鮮度判定、Mutex待ち上限、State間整合性。
+
+## 共通管理情報 (StateHeader)
+
+### 決定事項
+各共通Stateは以下の管理情報を持つStateHeaderを含む。
+
+| メンバー | 型 | 用途 |
+|---|---|---|
+| timestamp_us | uint64_t | State全体の最終更新時刻（機体内単調時刻、µs） |
+| sequence | uint32_t | Stateの更新番号 |
+| initialized | bool | 初回publishが完了しているか |
+
+- sequenceはStateの更新ごとに進み、Readerが同じStateの再参照と新規更新を区別するために使用する。周回を考慮する。
+- initializedは共有Stateの初期化状態を示すもので、含まれるすべての計測値が有効であることを保証しない。
+- State全体の更新時刻とは別に、独立に取得・更新される物理量の取得時刻と有効性を各State内で管理する。同時取得した成分は時刻を共有できる。
+- StateHeaderの更新とデータ本体の公開は整合した一回のpublishとして扱う。
+
+時刻源の具体的な実装、取得時刻が得られない場合の扱い、個別データの鮮度判定は未決定。
