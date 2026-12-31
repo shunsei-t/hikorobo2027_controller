@@ -13,6 +13,7 @@
 - [共通状態量・共有機構 (SharedTypes / StateSharing)](shared/states.md)
 - [パラメータ管理 (ParameterManager)](parameters/README.md)
 - [時刻・通信品質 (TimeSynchronizer / CommunicationMonitor)](communication/time-and-quality.md)
+- [実機評価計画 (Hardware Validation)](validation/README.md)
 
 ## 今後の検討
 制御タスク、センサー処理、経路追従、アクチュエータ処理、通信管理、地上局ブリッジ、無線法令適合性。詳細クラス構造は未確定。
