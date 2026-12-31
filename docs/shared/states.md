@@ -139,3 +139,28 @@ flowchart LR
 ```
 
 MicoVIOのUARTで取得できる項目、座標系、補正方法、VehicleStateに必要な具体的な状態量は未決定。
+
+## 制御状態とアクチュエータ状態 (ControlState / ActuatorState)
+
+### 決定事項
+- ControlStateは目標値・制御誤差・ハードウェア非依存の正規化制御指令などを保持する。
+- ActuatorStateは各ESC・サーボへの最終出力指令を保持する。実際の舵角・回転数などの計測フィードバックと区別する。
+- ControlTask内のControllerは制御指令の生成を担い、ActuatorManagerは指令を受けて出力割り当て、方向反転、ニュートラル補正、上下限、FlightStateに基づく安全出力への上書きを担う。PwmDriverはハードウェア出力を担当する。
+- 両Stateの更新主体はControlTask。タスク間共有のStateBufferを制御周期内の処理伝達に必須とはせず、ローカルデータで処理し、必要な結果を公開する。
+- センサーや操縦状態の異常時の安全出力は通常制御指令より優先する。具体的な量・出力値・復帰条件は別途制御・出力設計と実機確認で決定する。
+
+```mermaid
+flowchart TD
+    V[VehicleState] --> C
+    R[RcState] --> C
+    subgraph CT[ControlTask]
+        C[Controller] --> CS[ControlState]
+        CS --> A[ActuatorManager]
+        F[FlightState] --> A
+        A --> AS[ActuatorState]
+        AS --> D[PwmDriver]
+    end
+    D --> H[ESC / Servo]
+```
+
+正規化指令の具体的な型・範囲、左右エルロンのミキシング、PWMの個別設定と検証手順は未決定。
