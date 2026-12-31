@@ -16,7 +16,7 @@ Stateはデータ構造とし、共有機構StateBuffer<T>とは分離する。�
 - C++の固定長struct、Stateごとのhpp、States.hppによる集約。
 - ロック待ちの上限、競合時の処理、将来的な別実装への切り替え条件。
 - SensorStateとVehicleStateの具体的なメンバー・変換内容は実機仕様と制御設計に応じて決める。責務分離は後述。
-- PID積分値等のControllerInternalStateは制御器内部に保持し、必要に応じControlStateへ反映する案。第七の共通Stateとはしない案。
+- PID等の制御器内部状態とControlStateの具体的な診断項目は制御設計時に決める（責務は後述）。
 - 各Stateの具体的なメンバー、単位、座標系、時刻の型は未確定。
 
 ## StateBufferと更新主体 (Single Writer / Multiple Readers)
@@ -164,3 +164,12 @@ flowchart TD
 ```
 
 正規化指令の具体的な型・範囲、左右エルロンのミキシング、PWMの個別設定と検証手順は未決定。
+
+## 制御器内部状態 (ControllerInternalState)
+
+### 決定事項
+- PIDの採用を想定するが、具体的な制御則・PID構成は後続の制御設計で決める。
+- PID積分値、前回誤差、前回演算時刻等のアルゴリズム固有の内部状態はPIDController等の制御器内部で所有・更新する。独立した第七の共通Stateは追加しない。
+- PIDゲイン等の調整値はParametersで管理する。
+- ControlStateは制御目標・誤差・出力と、必要に応じP/I/D各項、積分値等の診断用コピーを公開する。通信側は制御器の可変内部状態に直接アクセスしない。
+- 診断情報の具体的な項目、制御器の初期化・リセット・モード遷移時の内部状態の扱いは制御設計時に決定する。
