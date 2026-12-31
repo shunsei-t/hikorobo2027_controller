@@ -35,3 +35,7 @@
 - [ ] 具体的な制御方式の検証項目は後続の制御設計で追加する。
 
 関連: [共通State設計](../shared/states.md)、[通信設計](../communication/telemetry.md)、[パラメータ設計](../parameters/README.md)。
+
+## プラットフォーム実装レビュー (Implementation Review)
+- [ ] 基本設計完了後に採用バージョンのArduino Core / ESP-IDFの公式ドキュメント・ソースを確認し、ESP32-C5対応API、UART受信・バッファ、PWM、タイマー、FreeRTOS、通信、NVS等の実装方式が効率的か再検討する。
+- [ ] 不要なポーリング・コピー・ロック・割り込み負荷・ラッピングやリソース競合を確認し、実機計測結果と併せて設計に反映する。
