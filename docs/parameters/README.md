@@ -9,7 +9,7 @@ ParameterManagerは通信層に閉じない機体全体の独立機能とする�
 - YAML/JSON等の正本書式、生成ファイルの詳細・生成タイミング。
 - 定義項目の必須・任意区分および省略時の既定値。
 - 共有アクセス: Mutex＋スナップショット方式（詳細は後述）。
-- 保存指示の完了応答、飛行中の変更制限、複数値の整合性は詳細未決定。
+- 飛行中の変更制限、複数値の整合性は詳細未決定。
 - MAVLinkパラメータプロトコルの全件取得の欠落検出等の詳細。
 
 2026年度参考: src/parameters/ParameterManager.cpp、ParameterTask.cpp。49項目の定義表と読み書きswitchを手動管理し、通信型はREAL32だった。
@@ -106,3 +106,15 @@ ParameterManagerは通信層に閉じない機体全体の独立機能とする�
 - まずMutex＋スナップショット方式を採用する。実機でロック待ち・コピー時間・制御周期への影響を計測し、必要であれば別方式（ダブルバッファ等）を検討する。
 
 実装上の細部（ロック待ちの上限、競合時の扱い、複数値の原子的な更新、タスクごとの参照範囲等）は未決定。
+
+## NVS保存要求・完了確認 (Storage Request)
+
+### 決定事項
+- RAM反映とNVS保存は分離する。PCから明示的に保存要求を送る。
+- RequestHandlerが要求を受け付け、StorageTaskに保存処理を依頼する。ParameterManagerから取得した整合したスナップショットを保存対象とし、NVS書き込み中は共有パラメータのMutexを保持しない。
+- MAVLink標準のCOMMAND_ACKを使用し、受付・処理中（MAV_RESULT_IN_PROGRESS）と最終結果（MAV_RESULT_ACCEPTEDまたはMAV_RESULT_FAILED）を区別する。ACKはTransmissionSchedulerの高優先度経路から送信する。
+- 保存中の重複要求は拒否する。保存失敗時はRAM上の現在値を維持する。
+- 保存完了を確認できない場合はPC側で未確認として通知する。NVS保存は自動で再実行せず、ユーザーが再要求する。
+- 保存処理中もRAM参照・更新を継続可能な設計とする。ただし実際のフラッシュ処理による制御周期への影響は実機評価し、保存を許可する運用状態を決める。
+
+参考: https://mavlink.io/en/services/command.html
