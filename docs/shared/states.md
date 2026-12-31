@@ -104,4 +104,15 @@ CommunicationStateは通信機能の別途管理対象とし、CommunicationTask
 - main/setup側でSharedStatesを1インスタンス生成・静的寿命で管理し、各タスクの生成時に参照で注入する（Dependency Injection）。ParameterManagerも同様に必要なタスクへ参照渡しする。
 - SingletonのgetInstance()等によるグローバルアクセスは採用しない。単一インスタンスの運用とSingletonパターンを区別する。
 - RTOSタスク起動前に共有オブジェクトと同期機構を初期化し、タスクの稼働中は参照先の寿命を保証する。
-- SWMRの書き込み制限をコンパイル時に保証するか、設計上の規則で管理するかは未決定。
+- SWMRの書き込み制限は読み書きインターフェースの分離により明示する（後述）。
+
+## State読み書き権限 (StateReader / StateWriter)
+
+### 決定事項
+- SWMRを設計上の規則だけにとどめず、読み取り用StateReader<T>と書き込み用StateWriter<T>のインターフェースを分離する。
+- StateReaderはsnapshot等の読み取り操作、StateWriterはpublish等の書き込み操作を公開する。各タスクには必要な権限のみ参照で注入し、更新主体には必要に応じて読み取り権限も与える。
+- SharedStatesは起動側で実体となるStateBufferを所有する。各タスクには書き込み可能なSharedStates全体やStateBuffer実体を直接渡さず、必要なReader/Writerの参照またはそれらを集約したタスク別依存構造を渡す。
+- 通信処理は共有Stateについて原則Readerのみ（CommunicationState等の自身が所有する状態は別）。権限分離は公開APIを通した意図しない書き込みをコンパイル時に防止するもので、実行時同期は引き続きStateBufferが担当する。
+- 各Stateに対するWriterの配布先は起動側で1タスクに限定する。インターフェース分離だけではWriter参照の複数配布は自動的に禁止されない。
+
+未決定: 抽象基底クラス（virtual interface）か非仮想の型付きビューか、タスク別参照の集約・生成手順等の具体的な実装。
