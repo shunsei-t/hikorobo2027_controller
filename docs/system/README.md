@@ -54,7 +54,7 @@ flowchart TD
 - PeriodicTaskは周期実行、EventDrivenTaskはイベント待機と受信後の処理を共通化し、TaskBaseを継承する。
 - ControlTaskはPeriodicTask、SensorTaskとStorageTaskはEventDrivenTask、CommunicationTaskは複合的な起動条件を管理するためTaskBaseから直接継承する。SbusTaskは初期のポーリング案ではPeriodicTask、イベント方式採用時は見直す。
 - 計測開始・終了処理は可能な範囲で基底クラスに集約し、イベント待機や周期待機を実処理時間に混ぜない。
-- タスクインスタンスの寿命と起動前初期化はAppが管理する。仮想関数の呼出し時期、イベント待機API、起動失敗処理、TaskConfigの詳細は未決定。
+- タスクインスタンスの寿命と起動前初期化はAppが管理する。仮想関数の呼出し時期、イベント待機API、起動失敗処理、TaskConfigの具体的な実装は後述。
 
 ```mermaid
 classDiagram
@@ -80,3 +80,13 @@ classDiagram
     EventDrivenTask <|-- StorageTask
     TaskBase <|-- CommunicationTask
 ```
+
+## タスク設定 (TaskConfig)
+
+### 決定事項
+- 共通TaskConfigにはタスク名、スタックサイズ（bytes）、優先度を定義する。これらはコンパイル時設定とし、実機負荷評価で調整する。
+- PeriodicTaskConfigは周期実行に必要な周期情報を扱う。周期の正本がParameterManagerの場合、起動時等にその値を取得し、重複する独立した設定値を持たせない。
+- HardwareConfigはGPIO・UART等の固定ハードウェア構成を管理する。
+- 制御周期、SBUSタイムアウト、Telemetry送信周期、FIFO有効容量等の調整可能な値はParameterManagerで管理する。
+- パラメータ化と飛行中の変更許可は区別する。runtime_mutableに基づく制限は維持し、制御周期等は起動時にのみ反映する運用も可能とする。
+- 起動時限定変更を表す定義方法、反映タイミングの通知、実周期・スタックサイズの確定値は今後決定する。
