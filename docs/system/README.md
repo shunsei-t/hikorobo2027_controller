@@ -1,0 +1,38 @@
+# システム起動・RTOSタスク設計 (System Initialization / Task Scheduling)
+
+## 基本方針
+2026年のタスク責務分担を参考に、ESP32-C5のシングルコア構成に合わせる。Arduino Core / PlatformIO / FreeRTOSを使用する方向。専用ParameterTaskは設けず、共有ParameterManagerを利用する。PC通信から飛行制御を独立させる。
+
+## タスク構成（暫定）
+| タスク | 優先度案 | 実行条件 |
+|---|---:|---|
+| ControlTask | 6 | 周期実行、10 ms (100 Hz)候補 |
+| SbusTask | 5 | 1 msポーリングを2026年から流用する案、UART受信イベント方式も候補 |
+| SensorTask | 4 | UART受信イベント、MicoVIOの標準80 Hzを基準候補 |
+| CommunicationTask | 3 | 受信イベント・送信可能イベント・Encoder別送信周期 |
+| StorageTask | 1 | 保存等の要求イベント |
+
+優先度・周期は実測後に決める。SBUSの監視タイムアウトは受信の有無に依存せず評価する。制御周期とPWM信号周期を区別する。Wi-Fi等のシステムタスクとの競合、Tick周波数、フラッシュ処理による停止時間などの確認は[実機評価計画](../validation/README.md)に記録済み。
+
+## 起動設計 (Composition Root; 提案)
+- App::begin()をシステムのComposition Rootとして、SharedStates、ParameterManager、モジュール、タスクへの依存性注入と初期化を担当させる。起動後の通常制御には直接関与しない。
+- ハードウェアの安全出力確保、共有データと同期機構の初期化、パラメータ初期化・NVS読み込み、依存関係の接続とタスク生成の順で行う。
+- DIの参照先および同期機構はタスク実行前に準備する。タスク生成中の部分初期化状態へのアクセスを防止する仕組みは未決定。
+- 起動時はSafeStopを維持し、既定の復帰条件に従ってManualへ遷移する。タスク起動完了だけを飛行許可とはしない。
+- NVS不一致・未設定時は初期値にフォールバックする。PC通信は飛行可否の必須条件にしない。MicoVIO異常時のモード別条件は制御設計と実測で決める。
+- 初期化失敗時の安全出力、途中失敗したタスクの扱い、再初期化する対象・条件は詳細設計とベンチ試験で確認する。
+
+```mermaid
+flowchart TD
+ A[setup / App::begin] --> H[ハードウェア初期化・安全出力]
+ H --> S[SharedStates・同期機構初期化]
+ S --> P[ParameterManager・NVS初期化]
+ P --> I[モジュール生成・依存関係接続]
+ I --> T[タスク生成・実行開始]
+ T --> F[FlightState: SafeStop]
+ F --> C{復帰条件を満たすか}
+ C -->|Yes| M[Manual]
+ C -->|No| F
+```
+
+2026年参考: https://github.com/shunsei-t/hikorobo2026_controller/tree/main/src
