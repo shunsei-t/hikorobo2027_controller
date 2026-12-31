@@ -46,7 +46,7 @@ CommunicationStateは通信機能の別途管理対象とし、CommunicationTask
 - 共通インターフェースと同期方式を分離し、実機で競合・コピー時間・制御周期への影響を測定した結果に応じて別実装を検討する。
 - Telemetryの送信待ち履歴はStateBufferではなくTransmissionSchedulerのEncoder別FIFOで保持する。これはEncoderが取得・生成したデータの履歴であり、元Stateのすべての更新を記録する保証ではない。
 
-未決定: 初回publish前の具体的なAPI動作、鮮度判定、Mutex待ち上限、State間整合性。
+未決定: 初回publish前の具体的なAPI動作、鮮度判定、Mutex待ち上限、具体的なState間の許容時刻差。
 
 ## 共通管理情報 (StateHeader)
 
@@ -87,3 +87,12 @@ CommunicationStateは通信機能の別途管理対象とし、CommunicationTask
 - 有効性と鮮度を区別し、利用側はSystemClockと取得時刻の差を用途別の許容時間と比較する。未取得・無効・時刻不整合のデータは有効な新規計測として扱わない。
 - TimedValue自身は固定タイムアウト値を持たない。更新元が有効性を管理し、利用側が使用可否と鮮度を判定する。TelemetryEncoderは必要な値・時刻・有効性を抽出する。
 - MicoVIOのUARTメッセージ仕様・有効性の詳細・鮮度許容時間は実機確認後に決める。値が数値上変化しないことだけでロストを判断しない。
+
+## 複数Stateの参照 (Asynchronous Snapshot)
+
+### 決定事項
+- 各Stateを独立して更新・公開する。ControlTask等のReaderは処理周期冒頭に必要なStateとParametersのスナップショットを個別に取得し、その周期中はローカルコピーを参照する。
+- State間の取得・更新時刻の一致は要求しない。複数Stateの共通ロックや同一時刻への補間・同期機構は初期設計では導入しない。
+- 各StateのHeaderおよび個別の計測時刻・有効性を維持し、利用側は鮮度や必要な時刻整合性を確認する。
+- 同一計測に由来する物理量は可能な範囲で元の計測時刻・計測識別情報を共有する。StateHeaderのsequenceはStateごとの独立更新番号であり、異なるStateのsequenceの一致を前提にしない。
+- 非同期スナップショットはState内部の整合性を保証するが、全Stateを横断した原子的な整合性は保証しない。実機評価で必要になった場合は同期・補間を検討する。
