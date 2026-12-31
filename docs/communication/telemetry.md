@@ -18,8 +18,8 @@ State定義と通信定義の責務を分け、通信定義で送信項目、型
 ### 決定事項（2026-12-30）
 - 受信はパケット到着イベントで処理し、送信はEncoderごとの独立周期で生成する。MicoVIOの更新とは同期させない。80 Hz（12.5 ms）は周期設定の基準候補。
 - 各Encoderの送信周波数と有効FIFO長をParameterManagerで管理する。0 Hzで生成を停止する。
-- ACK、パラメータ応答、時刻同期応答は高優先度FIFO、TelemetryはEncoder別の低優先度FIFOに格納する。
-- 送信可能になるたび高優先度FIFOを先に確認する。空の場合のみTelemetryの非空FIFOをラウンドロビンで選択し、1件送信する。空のFIFOは飛ばし、次回は前回選択位置の次から巡回する。
+- ACK、個別パラメータ応答、時刻同期応答は高優先度FIFO、パラメータ一括取得の応答は専用中優先度FIFO、TelemetryはEncoder別の低優先度FIFOに格納する。
+- 送信可能になるたび高優先度FIFO、中優先度FIFOの順に確認する。両方が空の場合のみTelemetryの非空FIFOをラウンドロビンで選択し、1件送信する。空のFIFOは飛ばし、次回は前回選択位置の次から巡回する。
 - 送信中のパケットは中断しない。下位層への過剰な先行投入を避ける。
 - Telemetryは解析・ロギングを主目的とし、一時的な混雑ではFIFOに蓄積する。満杯時は最古の1件を破棄して新規データを格納する。
 - 最大容量はEncoderごとに10件と仮決めする。有効長はパラメータで変更する。静的確保し、縮小時は古いデータから破棄する方針。
@@ -30,7 +30,8 @@ State定義と通信定義の責務を分け、通信定義で送信項目、型
 
 ```mermaid
 flowchart TD
-    P[ParameterHandler] --> H[高優先度 FIFO]
+    P[ParameterHandler] -->|個別応答| H[高優先度 FIFO]
+    P -->|一括取得| MQ[中優先度 FIFO]
     R[RequestHandler / ACK] --> H
     M[時刻同期応答] --> H
     subgraph T[Telemetry: Encoderごとの独立周期]
@@ -44,6 +45,7 @@ flowchart TD
     CQ --> RR
     OQ --> RR
     H --> TS[TransmissionScheduler]
+    MQ --> TS
     RR --> TS
     TS --> MP[MavlinkProtocol / Transport]
     TS -. 満杯・送信失敗 .-> CM[CommunicationMonitor]
@@ -58,13 +60,16 @@ flowchart TD
 flowchart TD
     A[送信可能イベント] --> B{高優先度 FIFO にデータあり?}
     B -->|はい| C[高優先度 FIFO の先頭を選択]
-    B -->|いいえ| D{非空の Telemetry FIFO あり?}
+    B -->|いいえ| M{中優先度 FIFO にデータあり?}
+    M -->|はい| N[中優先度 FIFO の先頭を選択]
+    M -->|いいえ| D{非空の Telemetry FIFO あり?}
     D -->|はい| E[ラウンドロビンで次の FIFO から1件選択]
     D -->|いいえ| F[イベント待機]
     C --> G[1件送信]
+    N --> G
     E --> G
     G --> A
 ```
 
 ### 実装時に確認する事項
-高優先度FIFOの容量・満杯時の処理、Transportごとの送信可能判定と失敗通知、監視周期、実測帯域とメモリ使用量は未確定。UDPのローカル送信成功はPCへの到達保証ではない。MAVLinkの送信シーケンスは実際の送信順と整合させる。
+高・中優先度FIFOの容量・満杯時の処理、一括取得時の投入制御・帯域配分（通常Telemetryの長時間停滞を防ぐ方法）、Transportごとの送信可能判定と失敗通知、監視周期、実測帯域とメモリ使用量は未確定。UDPのローカル送信成功はPCへの到達保証ではない。MAVLinkの送信シーケンスは実際の送信順と整合させる。
