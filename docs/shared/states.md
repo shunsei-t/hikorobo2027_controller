@@ -14,7 +14,7 @@ Stateはデータ構造とし、共有機構StateBuffer<T>とは分離する。�
 
 ## 提案・未決定
 - C++の固定長struct、Stateごとのhpp、States.hppによる集約。
-- QueueStateBuffer<T> / DoubleStateBuffer<T> 等の実装選択、排他制御。
+- ロック待ちの上限、競合時の処理、将来的な別実装への切り替え条件。
 - MicoVIO主体のためSensorStateとVehicleStateの重複範囲は要検討。座標変換・補正後の制御用状態をVehicleStateとする案。
 - PID積分値等のControllerInternalStateは制御器内部に保持し、必要に応じControlStateへ反映する案。第七の共通Stateとはしない案。
 - 各Stateの具体的なメンバー、単位、座標系、時刻の型は未確定。
@@ -23,7 +23,7 @@ Stateはデータ構造とし、共有機構StateBuffer<T>とは分離する。�
 
 ### 決定事項
 - 各Stateの更新主体は1タスクに限定し、複数タスクからの読み込みを許容するSWMR方式を採用する。
-- StateBuffer<T>は書き込み（publish）と整合したスナップショットの読み込み（snapshot）の共通インターフェースを提供する。具体的なAPIシグネチャと内部同期方式は未決定。
+- StateBuffer<T>は書き込み（publish）と整合したスナップショットの読み込み（snapshot）の共通インターフェースを提供する。具体的なAPIシグネチャは未決定。内部同期方式は後述。
 - 更新主体を限定しても読み書きの競合は残るため、StateBuffer実装で整合性を保証する。
 - 現時点の更新主体の割当は以下のとおり（タスク詳細設計で必要に応じて見直す）。
 
@@ -37,3 +37,13 @@ Stateはデータ構造とし、共有機構StateBuffer<T>とは分離する。�
 | ActuatorState | ControlTask | CommunicationTask |
 
 CommunicationStateは通信機能の別途管理対象とし、CommunicationTaskを更新主体とする方向。各Stateの初期値、未更新状態、通知方法、相互整合性は今後の検討事項。
+
+## 最新値保持・同期方式 (Latest Value / Mutex + Snapshot)
+
+### 決定事項
+- 6種類すべての共通Stateを最新値保持型とする。publish()は現在値を上書きし、snapshot()は非破壊で整合したコピーを取得する。過去サンプルの蓄積・全件取得を保証しない。
+- StateBuffer<T>の初期実装はMutex＋Snapshot方式とする。書き込み・コピーの短時間のみMutexを保持し、制御計算や通信処理の間は保持しない。
+- 共通インターフェースと同期方式を分離し、実機で競合・コピー時間・制御周期への影響を測定した結果に応じて別実装を検討する。
+- Telemetryの送信待ち履歴はStateBufferではなくTransmissionSchedulerのEncoder別FIFOで保持する。これはEncoderが取得・生成したデータの履歴であり、元Stateのすべての更新を記録する保証ではない。
+
+未決定: 初回publish前の扱い、タイムスタンプ・更新番号、鮮度判定、Mutex待ち上限、State間整合性。
