@@ -64,4 +64,15 @@ CommunicationStateは通信機能の別途管理対象とし、CommunicationTask
 - State全体の更新時刻とは別に、独立に取得・更新される物理量の取得時刻と有効性を各State内で管理する。同時取得した成分は時刻を共有できる。
 - StateHeaderの更新とデータ本体の公開は整合した一回のpublishとして扱う。
 
-時刻源の具体的な実装、取得時刻が得られない場合の扱い、個別データの鮮度判定は未決定。
+取得時刻が得られない場合の扱い、個別データの鮮度判定は未決定。
+
+## Header自動管理・共通時刻源 (SystemClock)
+
+### 決定事項
+- StateBuffer<T>::publish()がMutex保護下でデータ本体とHeaderを一体で公開し、timestamp_us、sequence、initializedを自動更新する。個別計測時刻・受信時刻・制御計算時刻は各更新主体が管理する。
+- 共通時刻源として静的ユーティリティクラスSystemClockを設ける。ESP32-C5のArduino Core環境ではESP-IDF API esp_timer_get_time() を内部で利用する。
+- nowUs()は起動時（ESP Timer初期化時）を基準とする単調増加の64ビットマイクロ秒時刻、nowMs()はそのミリ秒換算を返す。専用タスクやインスタンスは不要。
+- センサー、制御、SBUS、通信品質評価などで共通時刻源を用いる。PCとの時刻対応付けで機体内時刻を補正・変更しない。
+- SystemClockはプラットフォーム依存の時刻取得APIを局所化し、単位・型の統一を目的とする。採用するESP32-C5対応PlatformIO環境でビルド・動作を確認する。
+
+参照: https://docs.espressif.com/projects/esp-idf/en/stable/esp32c5/api-reference/system/esp_timer.html
